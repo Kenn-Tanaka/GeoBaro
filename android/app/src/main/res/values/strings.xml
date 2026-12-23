@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">GeoBaro</string>
+    <string name="calculate_pressure">気圧を計算</string>
+</resources>

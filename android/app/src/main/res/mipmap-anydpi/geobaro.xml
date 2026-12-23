@@ -1,0 +1,9 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@android:color/white" />
+    <foreground>
+        <inset android:drawable="@drawable/geobaro_art" android:inset="16%" />
+    </foreground>
+    <monochrome>
+        <inset android:drawable="@drawable/ic_trend" android:inset="22%" />
+    </monochrome>
+</adaptive-icon>

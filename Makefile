@@ -66,9 +66,13 @@ $(TARGET): $(GUI_SRCS) $(GUI_HDRS) $(RES_OBJ)
 $(CLI_TARGET): src/test_cli.cpp $(CORE_SRCS) $(CORE_HDRS)
 	$(CXX) -O2 -std=c++17 -Wall src/test_cli.cpp $(CORE_SRCS) -o $(CLI_TARGET) -lwininet -static -static-libgcc -static-libstdc++
 
+.PHONY: test
+test: test_offline.exe
+	.\test_offline.exe
+
 OFFLINE_SRCS = tests/test_offline.cpp src/jma_service.cpp src/jma_stations.cpp src/station_history.cpp src/spatial_pressure.cpp src/preset_store.cpp
 test_offline.exe: $(OFFLINE_SRCS) $(CORE_HDRS)
-	$(CXX) -O2 -std=c++17 -Wall $(OFFLINE_SRCS) -o $@ -static
+	$(CXX) -O2 -std=c++17 -Wall $(OFFLINE_SRCS) -o $@ -static -static-libgcc -static-libstdc++
 
 clean:
 	del /f /q $(TARGET) $(CLI_TARGET) test_offline.exe src\resource.o

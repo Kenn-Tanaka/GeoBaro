@@ -126,7 +126,7 @@ bool SpatialPressureCalculator::ApplyElevation(
     }
 
     double est_temp = interpolated_sea_temp_c - kLapseRateKPerM * total_elevation_m;
-    double denom = est_temp + 273.15 + kLapseRateKPerM * total_elevation_m;
+    double denom = interpolated_sea_temp_c + 273.15;
     if (denom <= 1.0) {
         return false;
     }
@@ -142,6 +142,26 @@ bool SpatialPressureCalculator::ApplyElevation(
 
     out_estimated_temp_c = est_temp;
     out_local_press = local_p;
+    return true;
+}
+
+bool SpatialPressureCalculator::EstimateElevation(
+    double interpolated_sea_press,
+    double interpolated_sea_temp_c,
+    double measured_press,
+    double& out_elevation_m
+) {
+    const double temp_k = interpolated_sea_temp_c + 273.15;
+    if (!std::isfinite(temp_k) || temp_k <= 1.0 ||
+        !std::isfinite(interpolated_sea_press) || interpolated_sea_press <= 0.0 ||
+        !std::isfinite(measured_press) || measured_press <= 0.0) {
+        return false;
+    }
+    const double ratio = measured_press / interpolated_sea_press;
+    if (!std::isfinite(ratio) || ratio <= 0.0) return false;
+    const double height = -temp_k / kLapseRateKPerM * std::expm1(std::log(ratio) / kHypsometricExp);
+    if (!std::isfinite(height)) return false;
+    out_elevation_m = (height == 0.0) ? 0.0 : height;
     return true;
 }
 

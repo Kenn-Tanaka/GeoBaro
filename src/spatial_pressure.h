@@ -77,4 +77,11 @@ public:
     );
 
     static const char* MethodToString(SpatialInterpMethod method);
+
+    static bool EstimateElevation(
+        double interpolated_sea_press,
+        double interpolated_sea_temp_c,
+        double measured_press,
+        double& out_elevation_m
+    );
 };

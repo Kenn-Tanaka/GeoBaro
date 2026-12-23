@@ -5,6 +5,7 @@
 #include <cmath>
 #include <fstream>
 #include <iostream>
+#include <limits>
 
 namespace {
 int latest_requests;
@@ -253,6 +254,33 @@ std::vector<std::string> HttpTransport::GetStrings(
 }
 
 int main() {
+    for (double sea : {980.0, 1013.25, 1030.0}) {
+        for (double temp : {-10.0, 15.0, 35.0}) {
+            for (double height : {-50.0, 0.0, 1.2, 100.0, 1000.0, 3000.0, 3776.0}) {
+                double pressure, local_temp, estimated;
+                assert(SpatialPressureCalculator::ApplyElevation(sea, temp, height, pressure, local_temp));
+                assert(SpatialPressureCalculator::EstimateElevation(sea, temp, pressure, estimated));
+                assert(std::abs(estimated - height) < 1e-8);
+            }
+        }
+    }
+    double invalid_height;
+    assert(!SpatialPressureCalculator::EstimateElevation(1013.25, 15.0, 0.0, invalid_height));
+    assert(!SpatialPressureCalculator::EstimateElevation(1013.25, 15.0, -10.0, invalid_height));
+    assert(!SpatialPressureCalculator::EstimateElevation(-1013.25, 15.0, 1000.0, invalid_height));
+    assert(!SpatialPressureCalculator::EstimateElevation(1013.25, -273.15, 1000.0, invalid_height));
+    const double nan_val = std::numeric_limits<double>::quiet_NaN();
+    const double inf_val = std::numeric_limits<double>::infinity();
+    assert(!SpatialPressureCalculator::EstimateElevation(nan_val, 15.0, 1000.0, invalid_height));
+    assert(!SpatialPressureCalculator::EstimateElevation(1013.25, nan_val, 1000.0, invalid_height));
+    assert(!SpatialPressureCalculator::EstimateElevation(1013.25, 15.0, nan_val, invalid_height));
+    assert(!SpatialPressureCalculator::EstimateElevation(inf_val, 15.0, 1000.0, invalid_height));
+    assert(!SpatialPressureCalculator::EstimateElevation(1013.25, inf_val, 1000.0, invalid_height));
+    assert(!SpatialPressureCalculator::EstimateElevation(1013.25, 15.0, inf_val, invalid_height));
+    assert(!SpatialPressureCalculator::EstimateElevation(1013.25, 15.0, -inf_val, invalid_height));
+    double zero_height = -1.0;
+    assert(SpatialPressureCalculator::EstimateElevation(1013.25, 15.0, 1013.25, zero_height));
+    assert(zero_height == 0.0 && !std::signbit(zero_height));
     CheckHistoryAndPressure();
     CheckArchivesAndFallback();
     CheckNeighborRequests();
