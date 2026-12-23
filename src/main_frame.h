@@ -64,6 +64,7 @@ private:
         int map_h = 320;
 
         bool have_prev_station = false;
+        bool prev_is_realtime = false;
         bool can_reuse_spatial_neighbors = false;
         std::string prev_prec_no;
         std::string prev_block_no;
@@ -185,6 +186,7 @@ private:
     wxButton* m_btnAddPreset;
     wxButton* m_btnDelPreset;
     std::vector<PresetLocation> m_presets;
+    bool m_presetsLoaded = false;
 
     // 入力コントロール
     wxTextCtrl* m_txtLocation;

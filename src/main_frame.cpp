@@ -1,9 +1,9 @@
 #include "main_frame.h"
+#include <wx/wfstream.h>
 #include "help_dialog.h"
 #include "version.h"
 #include <wx/accel.h>
 #include <wx/filedlg.h>
-#include <wx/wfstream.h>
 #include <wx/stdpaths.h>
 #include <wx/filename.h>
 #include <wx/textdlg.h>
@@ -819,6 +819,7 @@ void MainFrame::OnMapLocationMoved(double new_lat, double new_lon) {
 void MainFrame::AttachPrevStationSnapshot(WorkerJob& job, double new_lat, double new_lon) const {
     if (m_lastJma.success) {
         job.have_prev_station = true;
+        job.prev_is_realtime = m_lastJma.is_realtime;
         job.prev_prec_no = m_lastJma.station.prec_no;
         job.prev_block_no = m_lastJma.station.block_no;
         job.prev_year = m_lastJma.year;
@@ -960,7 +961,9 @@ void MainFrame::WorkerLoop() {
                 );
                 if (!shouldCancel()) {
                     double dist = 0.0;
-                    bool realtimeCandidate = JmaService::IsRealtimeDateCandidate(job.year, job.month, job.day);
+                    bool realtimeCandidate = job.have_prev_station
+                        ? job.prev_is_realtime
+                        : JmaService::IsRealtimeDateCandidate(job.year, job.month, job.day);
                     JmaStation stn = JmaService::FindNearestStation(job.lat, job.lon, dist, realtimeCandidate, elev,
                         job.year * 10000 + job.month * 100 + job.day);
                     if (job.have_prev_station &&
@@ -1551,28 +1554,22 @@ wxString MainFrame::GetPresetFilePath() const {
 }
 
 void MainFrame::LoadPresets() {
-    m_presets.clear();
-    wxString path = GetPresetFilePath();
-    if (wxFileExists(path)) {
-        wxFileInputStream in(path);
-        if (in.IsOk()) {
-            std::string raw;
-            char buf[4096];
-            while (!in.Eof()) {
-                in.Read(buf, sizeof(buf));
-                size_t n = in.LastRead();
-                if (n == 0) break;
-                raw.append(buf, n);
-            }
-            m_presets = PresetStore::Deserialize(raw);
-        }
+    const wxString path = GetPresetFilePath();
+    m_presetsLoaded = PresetStore::Load(path.ToStdWstring(), m_presets);
+    if (!m_presetsLoaded) {
+        wxMessageBox(wxT("保存地点を読み込めません。ファイルの容量（上限4 MiB）、内容、アクセス権を確認して再起動してください。\n上書きを防ぐため保存を停止しました。\n") + path,
+                     wxT("プリセット読み込みエラー"), wxOK | wxICON_WARNING, this);
     }
     RefreshPresetChoice(0);
 }
 
 bool MainFrame::SavePresets(std::vector<PresetLocation> updated) {
+    if (!m_presetsLoaded) {
+        wxMessageBox(wxT("読み込みに失敗したため保存できません。ファイルを確認して再起動してください。"), wxT("保存エラー"), wxOK | wxICON_WARNING, this);
+        return false;
+    }
     if (!PresetStore::Save(GetPresetFilePath().ToStdWstring(), updated)) {
-        wxMessageBox(wxT("プリセットファイルの保存に失敗しました。"), wxT("保存エラー"), wxOK | wxICON_WARNING, this);
+        wxMessageBox(wxT("保存できません。容量の上限（4 MiB）とファイルの状態を確認してください。"), wxT("保存エラー"), wxOK | wxICON_WARNING, this);
         return false;
     }
     m_presets = std::move(updated);

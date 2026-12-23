@@ -1,8 +1,40 @@
 #include "http_transport.h"
+#include "version.h"
+#include <cwchar>
+
+namespace {
+bool StartsWithHttps(const std::wstring& url) {
+    return url.size() >= 8 && _wcsnicmp(url.c_str(), L"https://", 8) == 0;
+}
+
+std::wstring BuildUserAgent() {
+    const char* ver = GEOBARO_VERSION_STRING;
+    std::wstring ua = L"GeoBaro/";
+    for (const char* p = ver; *p != '\0'; ++p) {
+        ua.push_back(static_cast<wchar_t>(static_cast<unsigned char>(*p)));
+    }
+    return ua;
+}
+
+bool QueryFinalUrl(HINTERNET hFile, std::wstring& out_url) {
+    DWORD size_bytes = 0;
+    InternetQueryOptionW(hFile, INTERNET_OPTION_URL, NULL, &size_bytes);
+    if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || size_bytes < sizeof(wchar_t)) {
+        return false;
+    }
+    std::vector<wchar_t> buf(size_bytes / sizeof(wchar_t) + 1, L'\0');
+    if (!InternetQueryOptionW(hFile, INTERNET_OPTION_URL, buf.data(), &size_bytes)) {
+        return false;
+    }
+    out_url.assign(buf.data());
+    return true;
+}
+} // namespace
 
 HINTERNET HttpTransport::CreateSession() {
+    const std::wstring user_agent = BuildUserAgent();
     HINTERNET hInternet = InternetOpenW(
-        L"GeoBaro/1.0",
+        user_agent.c_str(),
         INTERNET_OPEN_TYPE_PRECONFIG,
         NULL,
         NULL,
@@ -24,15 +56,17 @@ HINTERNET HttpTransport::CreateSession() {
 std::vector<unsigned char> HttpTransport::FetchWithSession(
     HINTERNET hInternet,
     const std::wstring& url,
-    const std::function<bool()>& should_cancel
+    const std::function<bool()>& should_cancel,
+    size_t max_bytes
 ) {
     std::vector<unsigned char> result;
     if (!hInternet || (should_cancel && should_cancel())) {
         return result;
     }
 
+    const bool is_https = StartsWithHttps(url);
     DWORD flags = INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE;
-    if (url.rfind(L"https://", 0) == 0) {
+    if (is_https) {
         flags |= INTERNET_FLAG_SECURE;
     }
 
@@ -46,9 +80,17 @@ std::vector<unsigned char> HttpTransport::FetchWithSession(
     );
 
     if (hFile) {
+        bool scheme_ok = true;
+        if (is_https) {
+            std::wstring final_url;
+            if (!QueryFinalUrl(hFile, final_url) || !StartsWithHttps(final_url)) {
+                scheme_ok = false;
+            }
+        }
+
         DWORD statusCode = 0;
         DWORD statusLen = sizeof(statusCode);
-        bool ok = HttpQueryInfoW(
+        bool ok = scheme_ok && HttpQueryInfoW(
             hFile,
             HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER,
             &statusCode,
@@ -66,30 +108,36 @@ std::vector<unsigned char> HttpTransport::FetchWithSession(
                 &contentLengthLen,
                 NULL
             ) == TRUE;
-            if (hasContentLength && contentLength > 0 && contentLength < (64u * 1024u * 1024u)) {
-                result.reserve(contentLength);
-            }
+            if (!hasContentLength || static_cast<size_t>(contentLength) <= max_bytes) {
+                if (hasContentLength && contentLength > 0) {
+                    result.reserve(contentLength);
+                }
 
-            unsigned char buffer[4096];
-            bool read_ok = true;
-            for (;;) {
-                if (should_cancel && should_cancel()) {
-                    read_ok = false;
-                    break;
+                unsigned char buffer[4096];
+                bool read_ok = true;
+                for (;;) {
+                    if (should_cancel && should_cancel()) {
+                        read_ok = false;
+                        break;
+                    }
+                    DWORD bytesRead = 0;
+                    if (!InternetReadFile(hFile, buffer, sizeof(buffer), &bytesRead)) {
+                        read_ok = false;
+                        break;
+                    }
+                    if (bytesRead == 0) {
+                        break;
+                    }
+                    if (static_cast<size_t>(bytesRead) > max_bytes - result.size()) {
+                        read_ok = false;
+                        break;
+                    }
+                    result.insert(result.end(), buffer, buffer + bytesRead);
                 }
-                DWORD bytesRead = 0;
-                if (!InternetReadFile(hFile, buffer, sizeof(buffer), &bytesRead)) {
-                    read_ok = false;
-                    break;
-                }
-                if (bytesRead == 0) {
-                    break;
-                }
-                result.insert(result.end(), buffer, buffer + bytesRead);
-            }
 
-            if (!read_ok || (hasContentLength && result.size() != static_cast<size_t>(contentLength))) {
-                result.clear();
+                if (!read_ok || (hasContentLength && result.size() != static_cast<size_t>(contentLength))) {
+                    result.clear();
+                }
             }
         }
         InternetCloseHandle(hFile);

@@ -25,10 +25,12 @@ public:
     );
 
 private:
+    static constexpr size_t kDefaultMaxResponseBytes = 16u * 1024u * 1024u;
     static HINTERNET CreateSession();
     static std::vector<unsigned char> FetchWithSession(
         HINTERNET hInternet,
         const std::wstring& url,
-        const std::function<bool()>& should_cancel = nullptr
+        const std::function<bool()>& should_cancel = nullptr,
+        size_t max_bytes = kDefaultMaxResponseBytes
     );
 };

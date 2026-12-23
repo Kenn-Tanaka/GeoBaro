@@ -214,6 +214,29 @@ void CheckPresetFiles() {
     assert(read() == original);
     assert(PresetStore::Save(file, presets));
     assert(read() == PresetStore::Serialize(presets));
+    std::vector<PresetLocation> boundary(1);
+    boundary.front().name = "Tokyo";
+    boundary.front().input_text.assign(PresetStore::kMaxBytes - PresetStore::Serialize(boundary).size(), 'a');
+    assert(PresetStore::Save(file, boundary));
+    assert(fs::file_size(file) == PresetStore::kMaxBytes);
+    std::vector<PresetLocation> restored;
+    HANDLE exclusive = CreateFileW(file.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    assert(exclusive != INVALID_HANDLE_VALUE);
+    assert(!PresetStore::Load(file, restored));
+    assert(!PresetStore::Save(file, presets));
+    CloseHandle(exclusive);
+    assert(PresetStore::Load(file, restored) && restored.size() == 1);
+    assert(restored.front().input_text == boundary.front().input_text);
+    boundary.front().input_text += 'b';
+    assert(!PresetStore::Save(file, boundary));
+    assert(read() == PresetStore::Serialize(restored));
+    const auto oversized = PresetStore::Serialize(boundary);
+    std::ofstream(file, std::ios::binary) << oversized;
+    assert(!PresetStore::Load(file, restored) && restored.size() == 1);
+    assert(!PresetStore::Save(file, presets) && read() == oversized);
+    std::ofstream(file, std::ios::binary) << original << "broken row\n";
+    assert(!PresetStore::Load(file, restored));
+    assert(!PresetStore::Save(file, presets) && read() == original + "broken row\n");
     assert(fs::remove(file) && fs::remove(dir));
 }
 } // namespace

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
+#include <fstream>
 #include <sstream>
 #include <windows.h>
 #include <atomic>
@@ -116,9 +117,38 @@ std::vector<PresetLocation> PresetStore::Deserialize(const std::string& content)
     return result;
 }
 
+bool PresetStore::Load(const std::filesystem::path& path, std::vector<PresetLocation>& presets) {
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec)) {
+        if (ec) return false;
+        presets.clear();
+        return true;
+    }
+    const auto size = std::filesystem::file_size(path, ec);
+    if (ec || size > kMaxBytes) return false;
+    std::ifstream in(path, std::ios::binary);
+    std::string data(static_cast<std::size_t>(size), '\0');
+    if (!in.read(data.data(), static_cast<std::streamsize>(size)) ||
+        in.peek() != std::char_traits<char>::eof() || in.bad()) return false;
+
+    // Do not let a partially decoded file be replaced by just its valid rows.
+    std::istringstream lines(data);
+    std::size_t expected = 0;
+    for (std::string line; std::getline(lines, line); ) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (!line.empty() && line != "# GeoBaro Presets v1") ++expected;
+    }
+    auto decoded = Deserialize(data);
+    if (decoded.size() != expected) return false;
+    presets = std::move(decoded);
+    return true;
+}
+
 bool PresetStore::Save(const std::filesystem::path& path, const std::vector<PresetLocation>& presets) {
     const std::string data = Serialize(presets);
-    if (data.size() > MAXDWORD) return false;
+    if (data.size() > kMaxBytes) return false;
+    std::vector<PresetLocation> existing;
+    if (!Load(path, existing)) return false;
     static std::atomic<unsigned long> counter{0};
     std::filesystem::path tmp;
     HANDLE file;

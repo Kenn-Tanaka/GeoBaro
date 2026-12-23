@@ -21,6 +21,8 @@ struct PresetLocation {
 
 class PresetStore {
 public:
+    static constexpr std::size_t kMaxBytes = 4u * 1024u * 1024u;
+    static bool Load(const std::filesystem::path& path, std::vector<PresetLocation>& presets);
     static std::string Serialize(const std::vector<PresetLocation>& presets);
     static std::vector<PresetLocation> Deserialize(const std::string& content);
     static bool Save(const std::filesystem::path& path, const std::vector<PresetLocation>& presets);
